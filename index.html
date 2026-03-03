@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Sprite Converter — AI to spriteArt()</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --surface-2: #232733;
+      --border: #2d3245; --text: #e8e6e3; --text-dim: #8b8d98;
+      --text-muted: #565869; --amber: #f0a030; --amber-dim: #c07820;
+      --green: #58c98a; --red: #c04040;
+    }
+    body { font-family: 'Manrope', sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    h1 { font-size: 15px; font-weight: 600; color: var(--amber); text-transform: uppercase; letter-spacing: 0.05em; }
+    h1 span { color: var(--text-dim); font-weight: 400; }
+    .subtitle { font-size: 12px; color: var(--text-muted); margin: 4px 0 20px; }
+
+    .layout { display: grid; grid-template-columns: 500px 1fr; gap: 20px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .panel-title {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px;
+      color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+    .step-num {
+      display: inline-flex; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--amber); color: var(--bg); font-size: 11px; font-weight: 700;
+      align-items: center; justify-content: center; margin-right: 6px;
+    }
+
+    /* Drop zone */
+    .dropzone {
+      border: 2px dashed var(--amber-dim); border-radius: 8px;
+      padding: 32px; text-align: center; cursor: pointer;
+      color: var(--text-dim); font-size: 13px; transition: border-color 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--amber); color: var(--amber); }
+
+    /* Selection canvas */
+    #selectionCanvas { cursor: crosshair; max-width: 100%; border-radius: 6px; }
+
+    /* Buttons */
+    .btn {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 6px 12px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--text-dim);
+      border-radius: 5px; cursor: pointer; transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--amber); color: var(--amber); }
+    .btn.active { border-color: var(--amber); color: var(--amber); background: rgba(240,160,48,0.1); }
+    .btn-primary {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 8px 16px;
+      background: var(--amber); border: none; color: var(--bg); font-weight: 600;
+      border-radius: 5px; cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--amber-dim); }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+
+    /* BG color picker */
+    .bg-pick-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .bg-swatch {
+      width: 28px; height: 28px; border-radius: 4px;
+      border: 2px solid var(--amber); cursor: pointer;
+    }
+    .bg-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); }
+
+    /* Tolerance slider */
+    .slider-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .slider-row label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-dim); min-width: 80px; }
+    input[type=range] { flex: 1; accent-color: var(--amber); }
+    .slider-val { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--amber); min-width: 24px; }
+
+    /* Preview */
+    .render-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+    .render-col { text-align: center; }
+    .render-label { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-muted); margin-bottom: 4px; }
+    canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .preview-canvas { border: 1px solid var(--border); border-radius: 3px; }
+
+    /* Palette mapping */
+    .pal-grid { margin-top: 8px; }
+    .pal-group { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 4px; overflow: hidden; }
+    .pal-group summary {
+      display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+      cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 10px;
+      color: var(--text-dim); background: var(--surface-2); list-style: none;
+      user-select: none;
+    }
+    .pal-group summary::-webkit-details-marker { display: none; }
+    .pal-group summary::before {
+      content: '▸'; font-size: 10px; color: var(--text-muted); transition: transform 0.15s; width: 10px;
+    }
+    .pal-group[open] summary::before { transform: rotate(90deg); }
+    .pal-group-name { color: var(--text); font-weight: 600; flex: 1; }
+    .pal-group-count {
+      font-size: 9px; color: var(--text-muted); background: var(--bg);
+      padding: 1px 6px; border-radius: 8px;
+    }
+    .pal-group-char { color: var(--amber); font-weight: 700; font-size: 12px; }
+    .pal-group-body { padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px; }
+    .pal-entry {
+      display: flex; align-items: center; gap: 6px; padding: 3px 6px;
+      background: var(--surface-2); border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    }
+    .pal-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.1); flex-shrink: 0; }
+    .pal-char { color: var(--amber); font-weight: 600; width: 12px; }
+    .pal-name { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    select.pal-select {
+      font-family: 'JetBrains Mono', monospace; font-size: 9px; padding: 2px 4px;
+      background: var(--bg); color: var(--text-dim); border: 1px solid var(--border);
+      border-radius: 3px; max-width: 100px;
+    }
+
+    /* Source code */
+    .code-block {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      line-height: 1.5; color: var(--text-dim); white-space: pre;
+      overflow-x: auto; max-height: 600px; overflow-y: auto;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 12px; margin-top: 8px;
+    }
+    .char-o { color: #5a4a6a; }
+    .char-fill { color: var(--amber); }
+    .char-dot { color: #2a2a3a; }
+
+    /* Resolution controls */
+    .res-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .res-input {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 8px;
+      background: var(--bg); color: var(--amber); border: 1px solid var(--border);
+      border-radius: 4px; width: 56px; text-align: center;
+    }
+    .res-input:focus { border-color: var(--amber); outline: none; }
+    .res-x { color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+    .res-info { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Info text */
+    .info { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-muted); margin-top: 6px; }
+    .info.warn { color: var(--amber); }
+  </style>
+</head>
+<body>
+  <h1>Sprite Converter <span>/ AI → spriteArt()</span></h1>
+  <p class="subtitle">Upload AI-generated sprite art, crop a character, remove background, downscale to pixel grid, get string-grid code</p>
+
+  <div class="layout">
+    <!-- ═══════════ LEFT COLUMN ═══════════ -->
+    <div>
+      <!-- Step 1: Load -->
+      <div class="panel">
+        <div class="panel-title"><span class="step-num">1</span> Load Image</div>
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+          Drop image here or click to browse
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
+      </div>
+
+      <!-- Step 2: Select region -->
+      <div class="panel" id="selectPanel" style="display:none;">
+        <div class="panel-title"><span class="step-num">2</span> Select Character Region</div>
+        <p class="info" style="margin-bottom:8px;">Click and drag to select one character direction from the sprite sheet.</p>
+        <canvas id="selectionCanvas"></canvas>
+        <div class="info" id="selectionInfo"></div>
+      </div>
+
+      <!-- Step 3: Background removal -->
+      <div class="panel" id="bgPanel" style="display:none;">
+        <div class="panel-title"><span class="step-num">3</span> Background Removal</div>
+        <p class="info" style="margin-bottom:4px;">Click the image above to pick the background color, or use auto-detect.</p>
+        <div class="bg-pick-row">
+          <div class="bg-swatch" id="bgSwatch" title="Detected background color"></div>
+          <span class="bg-label" id="bgLabel">#00ff00</span>
+          <button class="btn" onclick="autoDetectBg()">Auto-detect</button>
+          <button class="btn" id="pickBtn" onclick="togglePick()">Pick from image</button>
+        </div>
+        <div class="slider-row">
+          <label>Tolerance</label>
+          <input type="range" id="tolSlider" min="5" max="120" value="50" oninput="updateTolerance()">
+          <span class="slider-val" id="tolVal">50</span>
+        </div>
+        <div class="slider-row">
+          <label>Min opacity %</label>
+          <input type="range" id="opacSlider" min="10" max="90" value="40" oninput="updateConvert()">
+          <span class="slider-val" id="opacVal">40</span>
+        </div>
+        <div class="panel-title" style="margin-top:12px;"><span class="step-num">4</span> Output Resolution</div>
+        <div class="res-row">
+          <button class="btn active" onclick="setRes('auto',this)">Auto (fit selection)</button>
+          <button class="btn" onclick="setRes('16x24',this)">16×24</button>
+          <button class="btn" onclick="setRes('32x48',this)">32×48</button>
+          <button class="btn" onclick="setRes('custom',this)">Custom</button>
+        </div>
+        <div class="slider-row">
+          <label>Grid width</label>
+          <input type="range" id="resWSlider" min="8" max="128" value="64" oninput="updateResSlider()">
+          <span class="slider-val" id="resWVal">64</span>
+        </div>
+        <div class="res-row" id="customResRow" style="display:none;">
+          <input type="number" class="res-input" id="resW" value="64" min="4" max="256" onchange="updateCustomRes()">
+          <span class="res-x">×</span>
+          <input type="number" class="res-input" id="resH" value="96" min="4" max="384" onchange="updateCustomRes()">
+          <span class="res-x">px</span>
+        </div>
+        <div class="res-info" id="resInfo">Auto: grid width=64, height derived from selection aspect ratio</div>
+
+        <div class="btn-row">
+          <button class="btn-primary" onclick="convertSprite()">Crop & Convert</button>
+          <button class="btn" onclick="autoDetectSprites()">Auto-detect sprites</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════ RIGHT COLUMN ═══════════ -->
+    <div>
+      <!-- Preview -->
+      <div class="panel" id="previewPanel" style="display:none;">
+        <div class="panel-title">Preview</div>
+        <div class="render-row" id="previewRow"></div>
+        <div class="render-row" style="margin-top:12px;" id="bgPreviewRow"></div>
+      </div>
+
+      <!-- Palette mapping -->
+      <div class="panel" id="palPanel" style="display:none;">
+        <div class="panel-title">Color Mapping</div>
+        <p class="info" style="margin-bottom:6px;">Each unique color found → nearest palette entry. Adjust if needed.</p>
+        <div class="pal-grid" id="palGrid"></div>
+      </div>
+
+      <!-- Code output -->
+      <div class="panel" id="codePanel" style="display:none;">
+        <div class="panel-title">spriteArt() Code <button class="btn" onclick="copyCode()" style="float:right;">Copy</button></div>
+        <div class="code-block" id="codeBlock"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// GAME PALETTE (from constants.js)
+// ═══════════════════════════════════════════════════════════
+const P = {
+  outlineDark: '#1a1a2e',
+  void: '#0a0810', nightSky: '#12101c',
+  gndHi: '#7a5e4a', gndBase: '#6b4a38', gndMid: '#5c3d2e', gndDark: '#4e3325',
+  pathHi: '#8a7060', pathBase: '#7a5e4a', pathDark: '#634832',
+  rockHi: '#5e5966', rockBase: '#4f4b54', rockDark: '#3d3a40',
+  grassHi: '#58c98a', grassBase: '#3a8862', grassDark: '#2d6b4f',
+  alienHi: '#b47ee8', alienBase: '#7b4fa0', alienDark: '#5a3478',
+  vineHi: '#58c98a', vineBase: '#3d7858', vineDark: '#2d6b4f',
+  bioHi: '#ffffff', bioBase: '#44eebb', bioMid: '#66ffdd', bioDark: '#22ccaa',
+  metalHi: '#a4a8b5', metalBase: '#8a8e9c', metalMid: '#6b7080', metalDark: '#3e424e',
+  wallHi: '#6b7080', wallBase: '#555a68', wallDark: '#3e424e',
+  roofHi: '#5e6270', roofBase: '#4e5260', roofDark: '#3a3e4a',
+  windowHi: '#66aaee', windowBase: '#4488cc', windowDark: '#335a88',
+  doorHi: '#9a8070', doorBase: '#8a7060', doorDark: '#6a5040',
+  amberHi: '#ffcc44', amberBase: '#f0a030', amberMid: '#d88820', amberDark: '#c07820',
+  waterHi: '#5588bb', waterBase: '#3a6a9a', waterDark: '#2a5580',
+  skinHi: '#d8a870', skinBase: '#c08858', skinDark: '#8a6040',
+  // Darker skin tones
+  skinHi2: '#c09060', skinBase2: '#a07048', skinDark2: '#704830',
+  // Even darker
+  skinHi3: '#8a6848', skinBase3: '#704e30', skinDark3: '#503820',
+  hair: '#2a2028',
+  labCoatHi: '#e8e4dc', labCoatBase: '#d8d4cc', labCoatDark: '#b8b4ac',
+  jumpsuitHi: '#6e7e90', jumpsuitBase: '#5a6878', jumpsuitDark: '#4a5868',
+  crateHi: '#9a7e62', crateBase: '#8a6e52', crateDark: '#6e563e',
+  sensorBase: '#7a7e88', sensorDark: '#5a5e68',
+  lightPost: '#888c98', lightGlow: '#ffdd88',
+  red: '#c04040', blue: '#4060c0', blueHi: '#6080e0',
+  // Extra useful colors for sprites
+  white: '#f0ece4', black: '#101018',
+  greenVial: '#44eebb', greenVialDark: '#22aa88',
+};
+
+// Parse hex to {r,g,b}
+function hexToRgb(hex) {
+  const m = hex.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return { r: 0, g: 0, b: 0 };
+  return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) };
+}
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(c => Math.round(c).toString(16).padStart(2, '0')).join('');
+}
+
+// Color distance (weighted Euclidean — human perception)
+function colorDist(a, b) {
+  const dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+  return Math.sqrt(dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11);
+}
+
+// Build palette lookup: array of { name, rgb, hex }
+const palEntries = Object.entries(P)
+  .filter(([k, v]) => v && typeof v === 'string')
+  .map(([name, hex]) => ({ name, hex, rgb: hexToRgb(hex) }));
+
+function nearestPalette(r, g, b) {
+  let best = null, bestDist = Infinity;
+  for (const entry of palEntries) {
+    const d = colorDist({ r, g, b }, entry.rgb);
+    if (d < bestDist) { bestDist = d; best = entry; }
+  }
+  return best;
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let sourceImg = null;       // loaded HTMLImageElement
+let sourceData = null;      // ImageData from full source
+let selection = null;       // { x, y, w, h } in source pixels
+let bgColor = { r: 0, g: 255, b: 0 }; // detected bg color
+let tolerance = 50;
+let minOpacPct = 40;        // cells need >40% opaque pixels to not be transparent
+let isPickMode = false;
+let gridW = 64, gridH = 96; // output resolution (configurable)
+let resMode = 'auto';       // 'auto' | '16x24' | '32x48' | 'custom'
+let downscaledGrid = null;  // gridW x gridH array of { r, g, b, transparent }
+let colorMap = new Map();   // hex -> { palName, char }
+
+// ═══════════════════════════════════════════════════════════
+// RESOLUTION CONTROLS
+// ═══════════════════════════════════════════════════════════
+function setRes(mode, btn) {
+  // Toggle active button
+  document.querySelectorAll('.res-row .btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  resMode = mode;
+
+  const customRow = document.getElementById('customResRow');
+  const slider = document.getElementById('resWSlider');
+
+  if (mode === 'custom') {
+    customRow.style.display = '';
+    gridW = parseInt(document.getElementById('resW').value) || 64;
+    gridH = parseInt(document.getElementById('resH').value) || 96;
+    slider.parentElement.style.display = 'none';
+  } else {
+    customRow.style.display = 'none';
+    slider.parentElement.style.display = '';
+    if (mode === '16x24') { slider.value = 16; }
+    else if (mode === '32x48') { slider.value = 32; }
+    computeGridFromMode();
+  }
+  updateResInfo();
+}
+
+function computeGridFromMode() {
+  const slider = document.getElementById('resWSlider');
+  const w = parseInt(slider.value);
+
+  if (resMode === 'custom') {
+    gridW = parseInt(document.getElementById('resW').value) || 64;
+    gridH = parseInt(document.getElementById('resH').value) || 96;
+    return;
+  }
+
+  if (resMode === '16x24') { gridW = 16; gridH = 24; return; }
+  if (resMode === '32x48') { gridW = 32; gridH = 48; return; }
+
+  // Auto: use slider width, derive height from selection aspect ratio
+  gridW = w;
+  if (selection && selection.w > 0 && selection.h > 0) {
+    const aspect = selection.h / selection.w;
+    gridH = Math.round(w * aspect);
+  } else {
+    // No selection yet — assume 2:3
+    gridH = Math.round(w * 1.5);
+  }
+}
+
+function updateResSlider() {
+  const slider = document.getElementById('resWSlider');
+  document.getElementById('resWVal').textContent = slider.value;
+  if (resMode === '16x24' || resMode === '32x48') {
+    // Switch to auto if they touch the slider
+    resMode = 'auto';
+    document.querySelectorAll('.res-row .btn').forEach(b => b.classList.remove('active'));
+    document.querySelector('.res-row .btn').classList.add('active'); // first btn = Auto
+  }
+  computeGridFromMode();
+  updateResInfo();
+}
+
+function updateCustomRes() {
+  gridW = Math.max(4, Math.min(256, parseInt(document.getElementById('resW').value) || 64));
+  gridH = Math.max(4, Math.min(384, parseInt(document.getElementById('resH').value) || 96));
+  updateResInfo();
+}
+
+function updateResInfo() {
+  const info = document.getElementById('resInfo');
+  if (resMode === 'auto') {
+    const aspect = selection ? (selection.h / selection.w).toFixed(2) : '1.50';
+    info.textContent = `Auto: ${gridW}×${gridH} grid — aspect ratio ${aspect} preserved from selection`;
+  } else if (resMode === 'custom') {
+    info.textContent = `Custom: ${gridW}×${gridH} grid (${gridW * gridH} cells)`;
+  } else {
+    info.textContent = `Fixed: ${gridW}×${gridH} grid — aspect ratio may not match selection`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// FILE LOADING
+// ═══════════════════════════════════════════════════════════
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files.length) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      sourceImg = img;
+      dropzone.innerHTML = `<span style="color:var(--green)">✓</span> ${file.name} (${img.width}×${img.height})`;
+      initSelection();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ═══════════════════════════════════════════════════════════
+// SELECTION
+// ═══════════════════════════════════════════════════════════
+const selCanvas = document.getElementById('selectionCanvas');
+const selCtx = selCanvas.getContext('2d');
+let selStart = null, selDragging = false;
+
+function initSelection() {
+  document.getElementById('selectPanel').style.display = '';
+  document.getElementById('bgPanel').style.display = '';
+
+  // Scale canvas to fit in the 500px column
+  const maxW = 468;
+  const scale = Math.min(maxW / sourceImg.width, 600 / sourceImg.height, 1);
+  selCanvas.width = Math.round(sourceImg.width * scale);
+  selCanvas.height = Math.round(sourceImg.height * scale);
+  selCanvas.dataset.scale = scale;
+
+  // Draw source image + get pixel data
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = sourceImg.width;
+  tempCanvas.height = sourceImg.height;
+  const tempCtx = tempCanvas.getContext('2d');
+  tempCtx.drawImage(sourceImg, 0, 0);
+  sourceData = tempCtx.getImageData(0, 0, sourceImg.width, sourceImg.height);
+
+  drawSelectionCanvas();
+  autoDetectBg();
+}
+
+function drawSelectionCanvas() {
+  const scale = parseFloat(selCanvas.dataset.scale);
+  selCtx.clearRect(0, 0, selCanvas.width, selCanvas.height);
+  selCtx.drawImage(sourceImg, 0, 0, selCanvas.width, selCanvas.height);
+
+  if (selection) {
+    // Dim outside selection
+    selCtx.fillStyle = 'rgba(0,0,0,0.4)';
+    selCtx.fillRect(0, 0, selCanvas.width, selCanvas.height);
+    // Clear selection area
+    const sx = selection.x * scale, sy = selection.y * scale;
+    const sw = selection.w * scale, sh = selection.h * scale;
+    selCtx.clearRect(sx, sy, sw, sh);
+    selCtx.drawImage(sourceImg, selection.x, selection.y, selection.w, selection.h, sx, sy, sw, sh);
+    // Selection border
+    selCtx.strokeStyle = '#f0a030';
+    selCtx.lineWidth = 2;
+    selCtx.strokeRect(sx, sy, sw, sh);
+    // Size label
+    selCtx.font = '10px "JetBrains Mono", monospace';
+    selCtx.fillStyle = '#f0a030';
+    selCtx.fillText(`${selection.w}×${selection.h}px`, sx + 4, sy - 4);
+  }
+}
+
+selCanvas.addEventListener('mousedown', e => {
+  if (isPickMode) { pickBgFromCanvas(e); return; }
+  const rect = selCanvas.getBoundingClientRect();
+  const scale = parseFloat(selCanvas.dataset.scale);
+  selStart = {
+    x: Math.round((e.clientX - rect.left) / scale),
+    y: Math.round((e.clientY - rect.top) / scale),
+  };
+  selDragging = true;
+});
+
+selCanvas.addEventListener('mousemove', e => {
+  if (!selDragging) return;
+  const rect = selCanvas.getBoundingClientRect();
+  const scale = parseFloat(selCanvas.dataset.scale);
+  const ex = Math.round((e.clientX - rect.left) / scale);
+  const ey = Math.round((e.clientY - rect.top) / scale);
+  selection = {
+    x: Math.min(selStart.x, ex),
+    y: Math.min(selStart.y, ey),
+    w: Math.abs(ex - selStart.x),
+    h: Math.abs(ey - selStart.y),
+  };
+  drawSelectionCanvas();
+  document.getElementById('selectionInfo').textContent =
+    `Selection: ${selection.w}×${selection.h} at (${selection.x}, ${selection.y})`;
+});
+
+selCanvas.addEventListener('mouseup', () => {
+  selDragging = false;
+  // Update auto resolution when selection changes
+  if (resMode === 'auto' && selection) {
+    computeGridFromMode();
+    updateResInfo();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+// BACKGROUND DETECTION
+// ═══════════════════════════════════════════════════════════
+function autoDetectBg() {
+  if (!sourceData) return;
+  const d = sourceData.data;
+  const w = sourceData.width;
+  const h = sourceData.height;
+
+  // Sample corners + edges, find most common color
+  const samples = [];
+  const positions = [];
+  // Corners (4×4 blocks)
+  for (let dy = 0; dy < 4; dy++) {
+    for (let dx = 0; dx < 4; dx++) {
+      positions.push([dx, dy], [w - 1 - dx, dy], [dx, h - 1 - dy], [w - 1 - dx, h - 1 - dy]);
+    }
+  }
+  // Edge midpoints
+  for (let i = 0; i < 8; i++) {
+    const t = (i + 1) / 9;
+    positions.push([Math.floor(w * t), 0], [Math.floor(w * t), h - 1]);
+    positions.push([0, Math.floor(h * t)], [w - 1, Math.floor(h * t)]);
+  }
+
+  const counts = {};
+  for (const [px, py] of positions) {
+    const idx = (py * w + px) * 4;
+    const hex = rgbToHex(d[idx], d[idx + 1], d[idx + 2]);
+    counts[hex] = (counts[hex] || 0) + 1;
+  }
+
+  // Most common corner/edge color = background
+  let bestHex = '#00ff00', bestCount = 0;
+  for (const [hex, count] of Object.entries(counts)) {
+    if (count > bestCount) { bestCount = count; bestHex = hex; }
+  }
+
+  bgColor = hexToRgb(bestHex);
+  updateBgDisplay();
+}
+
+function updateBgDisplay() {
+  const hex = rgbToHex(bgColor.r, bgColor.g, bgColor.b);
+  document.getElementById('bgSwatch').style.background = hex;
+  document.getElementById('bgLabel').textContent = hex;
+}
+
+function togglePick() {
+  isPickMode = !isPickMode;
+  document.getElementById('pickBtn').classList.toggle('active', isPickMode);
+  selCanvas.style.cursor = isPickMode ? 'pointer' : 'crosshair';
+}
+
+function pickBgFromCanvas(e) {
+  const rect = selCanvas.getBoundingClientRect();
+  const scale = parseFloat(selCanvas.dataset.scale);
+  const px = Math.round((e.clientX - rect.left) / scale);
+  const py = Math.round((e.clientY - rect.top) / scale);
+  const idx = (py * sourceData.width + px) * 4;
+  bgColor = { r: sourceData.data[idx], g: sourceData.data[idx + 1], b: sourceData.data[idx + 2] };
+  updateBgDisplay();
+  // Turn off pick mode
+  isPickMode = false;
+  document.getElementById('pickBtn').classList.remove('active');
+  selCanvas.style.cursor = 'crosshair';
+}
+
+function updateTolerance() {
+  tolerance = parseInt(document.getElementById('tolSlider').value);
+  document.getElementById('tolVal').textContent = tolerance;
+}
+function updateConvert() {
+  minOpacPct = parseInt(document.getElementById('opacSlider').value);
+  document.getElementById('opacVal').textContent = minOpacPct;
+}
+
+// ═══════════════════════════════════════════════════════════
+// CONVERSION: crop → remove bg → downscale 16×24 → map palette
+// ═══════════════════════════════════════════════════════════
+function isBgPixel(r, g, b, a) {
+  if (a < 20) return true; // already transparent
+  const dist = Math.sqrt(
+    (r - bgColor.r) ** 2 * 0.3 +
+    (g - bgColor.g) ** 2 * 0.59 +
+    (b - bgColor.b) ** 2 * 0.11
+  );
+  return dist < tolerance;
+}
+
+function convertSprite() {
+  if (!sourceData || !selection || selection.w < 4 || selection.h < 4) {
+    alert('Please select a character region first (click & drag on the image).');
+    return;
+  }
+
+  // Recompute grid dims to match current selection
+  computeGridFromMode();
+  updateResInfo();
+
+  const W = gridW, H = gridH;
+  const sd = sourceData.data;
+  const srcW = sourceData.width;
+  const sel = selection;
+
+  // Size of each downscaled cell in source pixels
+  const cellW = sel.w / W;
+  const cellH = sel.h / H;
+
+  downscaledGrid = [];
+
+  for (let gy = 0; gy < H; gy++) {
+    const row = [];
+    for (let gx = 0; gx < W; gx++) {
+      // Sample all source pixels in this cell
+      const x0 = Math.floor(sel.x + gx * cellW);
+      const y0 = Math.floor(sel.y + gy * cellH);
+      const x1 = Math.floor(sel.x + (gx + 1) * cellW);
+      const y1 = Math.floor(sel.y + (gy + 1) * cellH);
+
+      let sumR = 0, sumG = 0, sumB = 0, opaqueCount = 0, totalCount = 0;
+
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) {
+          totalCount++;
+          const idx = (py * srcW + px) * 4;
+          const r = sd[idx], g = sd[idx + 1], b = sd[idx + 2], a = sd[idx + 3];
+          if (isBgPixel(r, g, b, a)) continue;
+          sumR += r; sumG += g; sumB += b;
+          opaqueCount++;
+        }
+      }
+
+      if (totalCount === 0 || (opaqueCount / totalCount) * 100 < minOpacPct) {
+        row.push({ transparent: true });
+      } else {
+        row.push({
+          transparent: false,
+          r: Math.round(sumR / opaqueCount),
+          g: Math.round(sumG / opaqueCount),
+          b: Math.round(sumB / opaqueCount),
+        });
+      }
+    }
+    downscaledGrid.push(row);
+  }
+
+  buildColorMap();
+  renderPreview();
+  renderPaletteMapping();
+  renderCode();
+}
+
+// ═══════════════════════════════════════════════════════════
+// AUTO-DETECT SPRITES: find bounding boxes of non-bg regions
+// ═══════════════════════════════════════════════════════════
+function autoDetectSprites() {
+  if (!sourceData) return;
+  const sd = sourceData.data;
+  const w = sourceData.width, h = sourceData.height;
+
+  // Create binary mask: 1 = opaque (non-bg), 0 = background
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      mask[y * w + x] = isBgPixel(sd[idx], sd[idx + 1], sd[idx + 2], sd[idx + 3]) ? 0 : 1;
+    }
+  }
+
+  // Find columns that have opaque pixels → split into vertical strips
+  const colHasPixel = new Uint8Array(w);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (mask[y * w + x]) { colHasPixel[x] = 1; break; }
+    }
+  }
+
+  // Group consecutive opaque columns into strips
+  const strips = [];
+  let inStrip = false, stripStart = 0;
+  for (let x = 0; x <= w; x++) {
+    if (x < w && colHasPixel[x]) {
+      if (!inStrip) { inStrip = true; stripStart = x; }
+    } else {
+      if (inStrip) {
+        strips.push({ x: stripStart, w: x - stripStart });
+        inStrip = false;
+      }
+    }
+  }
+
+  if (strips.length === 0) {
+    document.getElementById('selectionInfo').textContent = 'No sprites detected — try adjusting tolerance.';
+    return;
+  }
+
+  // For each strip, find vertical extent
+  const boxes = strips.map(strip => {
+    let minY = h, maxY = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = strip.x; x < strip.x + strip.w; x++) {
+        if (mask[y * w + x]) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return { x: strip.x, y: minY, w: strip.w, h: maxY - minY + 1 };
+  });
+
+  // Merge nearby boxes (within 4px gap)
+  const merged = [boxes[0]];
+  for (let i = 1; i < boxes.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (boxes[i].x - (prev.x + prev.w) < 4) {
+      // merge
+      const nx = Math.min(prev.x, boxes[i].x);
+      const ny = Math.min(prev.y, boxes[i].y);
+      const nr = Math.max(prev.x + prev.w, boxes[i].x + boxes[i].w);
+      const nb = Math.max(prev.y + prev.h, boxes[i].y + boxes[i].h);
+      merged[merged.length - 1] = { x: nx, y: ny, w: nr - nx, h: nb - ny };
+    } else {
+      merged.push(boxes[i]);
+    }
+  }
+
+  // Add 2px padding and select first (or let user pick)
+  const pad = 2;
+  const detected = merged.map(b => ({
+    x: Math.max(0, b.x - pad),
+    y: Math.max(0, b.y - pad),
+    w: Math.min(w - b.x + pad, b.w + pad * 2),
+    h: Math.min(h - b.y + pad, b.h + pad * 2),
+  }));
+
+  // Auto-select first sprite
+  if (detected.length > 0) {
+    selection = detected[0];
+    drawSelectionCanvas();
+    computeGridFromMode();
+    updateResInfo();
+    document.getElementById('selectionInfo').textContent =
+      `Detected ${detected.length} sprite(s). Selected first: ${selection.w}×${selection.h} (ratio ${(selection.h/selection.w).toFixed(2)}). Drag to adjust or click Crop & Convert.`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// COLOR MAPPING
+// ═══════════════════════════════════════════════════════════
+const CHAR_POOL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnpqrstuvwxyz0123456789'; // skip 'o' (outline)
+
+function buildColorMap() {
+  colorMap = new Map();
+  let charIdx = 0;
+
+  // Always reserve 'o' for outlineDark
+  colorMap.set('outline_reserved', { palName: 'outlineDark', char: 'o', hex: P.outlineDark });
+
+  for (const row of downscaledGrid) {
+    for (const cell of row) {
+      if (cell.transparent) continue;
+      const hex = rgbToHex(cell.r, cell.g, cell.b);
+      if (colorMap.has(hex)) continue;
+
+      const nearest = nearestPalette(cell.r, cell.g, cell.b);
+      // Check if this palette entry is already mapped → reuse char
+      let existingChar = null;
+      for (const [, entry] of colorMap) {
+        if (entry.palName === nearest.name) { existingChar = entry.char; break; }
+      }
+
+      const ch = existingChar || (() => {
+        while (charIdx < CHAR_POOL.length) {
+          const c = CHAR_POOL[charIdx++];
+          if (c === 'o') continue;
+          // check not used
+          let used = false;
+          for (const [, entry] of colorMap) { if (entry.char === c) { used = true; break; } }
+          if (!used) return c;
+        }
+        return '?';
+      })();
+
+      colorMap.set(hex, { palName: nearest.name, char: ch, hex: nearest.hex, srcHex: hex });
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// PREVIEW RENDERING
+// ═══════════════════════════════════════════════════════════
+function renderPixelCanvas(canvas, grid, scale, opts = {}) {
+  const H = grid.length;
+  const W = H > 0 ? grid[0].length : 0;
+  const ctx = canvas.getContext('2d');
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+
+  if (opts.bg) {
+    ctx.fillStyle = opts.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Checkerboard for transparent areas (if no bg)
+  if (!opts.bg) {
+    for (let y = 0; y < H * scale; y += 4) {
+      for (let x = 0; x < W * scale; x += 4) {
+        ctx.fillStyle = ((x / 4 + y / 4) % 2) ? '#1a1d27' : '#232733';
+        ctx.fillRect(x, y, 4, 4);
+      }
+    }
+  }
+
+  for (let gy = 0; gy < H; gy++) {
+    for (let gx = 0; gx < W; gx++) {
+      const cell = grid[gy][gx];
+      if (cell.transparent) continue;
+
+      if (opts.silhouette) {
+        ctx.fillStyle = '#1a1a2e';
+      } else if (opts.mapped) {
+        const hex = rgbToHex(cell.r, cell.g, cell.b);
+        const mapped = colorMap.get(hex);
+        ctx.fillStyle = mapped ? mapped.hex : rgbToHex(cell.r, cell.g, cell.b);
+      } else {
+        ctx.fillStyle = rgbToHex(cell.r, cell.g, cell.b);
+      }
+      ctx.fillRect(gx * scale, gy * scale, scale, scale);
+    }
+  }
+
+  if (opts.grid && scale >= 4) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x++) { ctx.beginPath(); ctx.moveTo(x * scale, 0); ctx.lineTo(x * scale, H * scale); ctx.stroke(); }
+    for (let y = 0; y <= H; y++) { ctx.beginPath(); ctx.moveTo(0, y * scale); ctx.lineTo(W * scale, y * scale); ctx.stroke(); }
+  }
+}
+
+function renderPreview() {
+  if (!downscaledGrid) return;
+  const panel = document.getElementById('previewPanel');
+  panel.style.display = '';
+
+  const H = downscaledGrid.length;
+  const W = H > 0 ? downscaledGrid[0].length : 0;
+
+  // Adaptive scale factors — keep previews reasonable size
+  // For 16×24, scales are [1, 3, 3, 6, 10]. For larger grids, scale down.
+  const maxPreviewH = 300; // max canvas height in px
+  const fitScale = Math.max(1, Math.floor(maxPreviewH / H));
+  const smallScale = Math.max(1, Math.ceil(fitScale / 3));
+  const gridScale = Math.max(2, Math.min(fitScale, 8));
+
+  const previewRow = document.getElementById('previewRow');
+  previewRow.innerHTML = '';
+
+  const renders = [
+    [`1x Raw (${W}×${H})`, 1, {}],
+    [`${smallScale}x Raw`, smallScale, {}],
+    [`${smallScale}x Mapped`, smallScale, { mapped: true }],
+    [`${gridScale}x Grid`, gridScale, { mapped: true, grid: true }],
+  ];
+
+  for (const [label, scale, opts] of renders) {
+    const col = document.createElement('div');
+    col.className = 'render-col';
+    col.innerHTML = `<div class="render-label">${label}</div>`;
+    const c = document.createElement('canvas');
+    c.className = 'preview-canvas';
+    renderPixelCanvas(c, downscaledGrid, scale, opts);
+    col.appendChild(c);
+    previewRow.appendChild(col);
+  }
+
+  // On background previews
+  const bgRow = document.getElementById('bgPreviewRow');
+  bgRow.innerHTML = '';
+  for (const [label, bg] of [['Silhouette', null], ['On Dirt', '#6b4a38'], ['On Grass', '#3a8862'], ['On Path', '#7a5e4a']]) {
+    const col = document.createElement('div');
+    col.className = 'render-col';
+    col.innerHTML = `<div class="render-label">${label} ${smallScale}x</div>`;
+    const c = document.createElement('canvas');
+    c.className = 'preview-canvas';
+    if (label === 'Silhouette') {
+      renderPixelCanvas(c, downscaledGrid, smallScale, { bg: '#18161e', silhouette: true, mapped: true });
+    } else {
+      renderPixelCanvas(c, downscaledGrid, smallScale, { bg, mapped: true });
+    }
+    col.appendChild(c);
+    bgRow.appendChild(col);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// PALETTE MAPPING UI
+// ═══════════════════════════════════════════════════════════
+function renderPaletteMapping() {
+  const panel = document.getElementById('palPanel');
+  panel.style.display = '';
+  const container = document.getElementById('palGrid');
+  container.innerHTML = '';
+
+  // Group entries by char (deduplicated palette mapping)
+  // Each char maps to one palette name, but multiple source hexes may share the same char
+  const groups = new Map(); // char → { palName, hex, char, sourceHexes: [] }
+  for (const [hex, entry] of colorMap) {
+    if (hex === 'outline_reserved') continue;
+    if (!groups.has(entry.char)) {
+      groups.set(entry.char, {
+        palName: entry.palName,
+        hex: entry.hex,
+        char: entry.char,
+        sourceHexes: [],
+        entries: [], // keep refs for updates
+      });
+    }
+    const group = groups.get(entry.char);
+    group.sourceHexes.push(entry.srcHex || hex);
+    group.entries.push(entry);
+  }
+
+  for (const [ch, group] of groups) {
+    const details = document.createElement('details');
+    details.className = 'pal-group';
+
+    // Summary row
+    const summary = document.createElement('summary');
+
+    // Mapped color swatch
+    const mapSw = document.createElement('div');
+    mapSw.className = 'pal-swatch';
+    mapSw.style.background = group.hex;
+    summary.appendChild(mapSw);
+
+    // Char label
+    const charSpan = document.createElement('span');
+    charSpan.className = 'pal-group-char';
+    charSpan.textContent = ch;
+    summary.appendChild(charSpan);
+
+    // Palette name + dropdown
+    const sel = document.createElement('select');
+    sel.className = 'pal-select';
+    sel.style.maxWidth = '120px';
+    for (const pe of palEntries) {
+      const opt = document.createElement('option');
+      opt.value = pe.name;
+      opt.textContent = pe.name;
+      if (pe.name === group.palName) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('click', e => e.stopPropagation()); // don't toggle details
+    sel.addEventListener('change', () => {
+      const newPe = palEntries.find(p => p.name === sel.value);
+      // Update all entries that share this char
+      for (const entry of group.entries) {
+        entry.palName = newPe.name;
+        entry.hex = newPe.hex;
+      }
+      group.palName = newPe.name;
+      group.hex = newPe.hex;
+      mapSw.style.background = newPe.hex;
+      renderPreview();
+      renderCode();
+    });
+    summary.appendChild(sel);
+
+    // Source count
+    const count = document.createElement('span');
+    count.className = 'pal-group-count';
+    count.textContent = `${group.sourceHexes.length} source color${group.sourceHexes.length > 1 ? 's' : ''}`;
+    summary.appendChild(count);
+
+    details.appendChild(summary);
+
+    // Body: show source color swatches
+    const body = document.createElement('div');
+    body.className = 'pal-group-body';
+    for (const srcHex of group.sourceHexes) {
+      const sw = document.createElement('div');
+      sw.className = 'pal-swatch';
+      sw.style.background = srcHex;
+      sw.title = srcHex;
+      body.appendChild(sw);
+    }
+    details.appendChild(body);
+
+    container.appendChild(details);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// CODE GENERATION
+// ═══════════════════════════════════════════════════════════
+function generateCode() {
+  if (!downscaledGrid) return '';
+
+  const H = downscaledGrid.length;
+  const W = H > 0 ? downscaledGrid[0].length : 0;
+
+  // Build string rows
+  const rows = [];
+  for (let y = 0; y < H; y++) {
+    let row = '';
+    for (let x = 0; x < W; x++) {
+      const cell = downscaledGrid[y][x];
+      if (cell.transparent) { row += '.'; continue; }
+      const hex = rgbToHex(cell.r, cell.g, cell.b);
+      const mapped = colorMap.get(hex);
+      row += mapped ? mapped.char : '?';
+    }
+    rows.push(row);
+  }
+
+  // Format as JS code
+  let code = `// ${W}×${H} sprite grid\n`;
+  code += `const CHAR_PAL = {\n`;
+  // Collect used chars from the grid, deduplicate
+  const usedChars = new Set();
+  for (const row of rows) { for (const ch of row) { if (ch !== '.') usedChars.add(ch); } }
+  // Deduplicate: only emit each char once
+  const emittedChars = new Set();
+  for (const [, entry] of colorMap) {
+    if (usedChars.has(entry.char) && !emittedChars.has(entry.char)) {
+      code += `  '${entry.char}': '${entry.palName}',\n`;
+      emittedChars.add(entry.char);
+    }
+  }
+  code += `};\n\nconst CHAR_DOWN = [\n`;
+  const padW = String(H - 1).length;
+  for (let i = 0; i < rows.length; i++) {
+    code += `  '${rows[i]}',  // ${String(i).padStart(padW)}\n`;
+  }
+  code += `];\n`;
+
+  return code;
+}
+
+function renderCode() {
+  const panel = document.getElementById('codePanel');
+  panel.style.display = '';
+  const code = generateCode();
+  const el = document.getElementById('codeBlock');
+
+  // Syntax highlight
+  let html = '';
+  for (const line of code.split('\n')) {
+    let colored = '';
+    for (const ch of line) {
+      if (ch === '.') colored += `<span class="char-dot">.</span>`;
+      else if (ch === 'o') colored += `<span class="char-o">o</span>`;
+      else colored += ch;
+    }
+    html += colored + '\n';
+  }
+  el.innerHTML = html;
+}
+
+function copyCode() {
+  const code = generateCode();
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.querySelector('#codePanel .btn');
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1500);
+  });
+}
+</script>
+</body>
+</html>
